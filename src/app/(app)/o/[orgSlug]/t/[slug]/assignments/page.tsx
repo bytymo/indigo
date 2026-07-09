@@ -117,7 +117,12 @@ export default async function AssignmentsPage({
                   {gameSlots.map((slot) => (
                     <tr key={slot.id} className="border-t">
                       <td className="p-2">
-                        {slot.tournamentDay.label ?? `Day ${slot.tournamentDay.dayNumber}`}
+                        <Link
+                          href={`/o/${orgSlug}/t/${slug}/games/${slot.id}`}
+                          className="underline-offset-4 hover:underline"
+                        >
+                          {slot.tournamentDay.label ?? `Day ${slot.tournamentDay.dayNumber}`}
+                        </Link>
                       </td>
                       {teams.map((team) => {
                         const assignment = slot.assignments.find((a) => a.teamId === team.id)
