@@ -103,10 +103,13 @@ enum InviteStatus {
 // ---------- Identity ----------
 
 /// Mirrors Supabase auth.users — id must match the Supabase Auth UID exactly
-/// (set explicitly on create, never generated here).
+/// (set explicitly on create, never generated here). Guests are real
+/// Supabase Auth users too (via signInAnonymously()), just with no email —
+/// claiming an account later attaches email/password to the same id, so
+/// everything already linked to that id keeps working with no merge step.
 model User {
   id        String   @id @db.Uuid
-  email     String   @unique
+  email     String?  @unique
   username  String?  @unique
   name      String?
   avatarUrl String?
