@@ -3,6 +3,7 @@ import { getTournamentByOrgAndSlug } from "@/lib/tournaments"
 import { requireTournamentRole } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { addPlayerManually } from "@/actions/roster"
+import { PromoteCaptainDialog } from "@/components/promote-captain-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -15,9 +16,13 @@ type MembershipRow = TournamentMembership & { user: User; team: Team | null }
 function RosterSection({
   title,
   memberships,
+  tournamentId,
+  showPromote,
 }: {
   title: string
   memberships: MembershipRow[]
+  tournamentId: string
+  showPromote?: boolean
 }) {
   if (memberships.length === 0) return null
 
@@ -47,9 +52,18 @@ function RosterSection({
                   </Badge>
                 )}
               </div>
-              {m.team && (
-                <span className="text-sm text-muted-foreground">{m.team.name}</span>
-              )}
+              <div className="flex items-center gap-3">
+                {m.team && (
+                  <span className="text-sm text-muted-foreground">{m.team.name}</span>
+                )}
+                {showPromote && (
+                  <PromoteCaptainDialog
+                    tournamentId={tournamentId}
+                    membershipId={m.id}
+                    playerName={m.user.name ?? m.user.username ?? "this player"}
+                  />
+                )}
+              </div>
             </div>
           ))}
         </CardContent>
@@ -133,9 +147,14 @@ export default async function RosterPage({
         </Card>
       )}
 
-      <RosterSection title="Admins" memberships={admins} />
-      <RosterSection title="Captains" memberships={captains} />
-      <RosterSection title="Players" memberships={players} />
+      <RosterSection title="Admins" memberships={admins} tournamentId={tournament.id} />
+      <RosterSection title="Captains" memberships={captains} tournamentId={tournament.id} />
+      <RosterSection
+        title="Players"
+        memberships={players}
+        tournamentId={tournament.id}
+        showPromote={membership.role === "ADMIN"}
+      />
     </div>
   )
 }
