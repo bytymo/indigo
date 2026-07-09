@@ -157,3 +157,56 @@ export async function closePoll(formData: FormData) {
   revalidatePath(votePath)
   revalidatePath(pollPath)
 }
+
+export async function castVote(formData: FormData) {
+  const pollId = formData.get("pollId") as string
+  if (!pollId) {
+    redirect("/organizations")
+  }
+
+  const poll = await prisma.poll.findUniqueOrThrow({ where: { id: pollId } })
+  const actor = await requireTournamentRole(poll.tournamentId, ["ADMIN", "CAPTAIN", "PLAYER"])
+  const { votePath } = await tournamentVotePath(poll.tournamentId)
+  const pollPath = `${votePath}/${pollId}`
+
+  if (poll.resultStatus !== "OPEN") {
+    redirect(`${pollPath}?error=${encodeURIComponent("This poll isn't open for voting")}`)
+  }
+
+  let pollOptionIds: string[] = []
+  try {
+    const raw = formData.get("pollOptionIds") as string | null
+    pollOptionIds = raw ? JSON.parse(raw) : []
+  } catch {
+    pollOptionIds = []
+  }
+
+  const validOptions = await prisma.pollOption.findMany({
+    where: { pollId, id: { in: pollOptionIds } },
+    select: { id: true },
+  })
+  const validIds = validOptions.map((o) => o.id)
+
+  if (validIds.length > poll.maxVotesPerUser) {
+    redirect(
+      `${pollPath}?error=${encodeURIComponent(
+        `You can vote for at most ${poll.maxVotesPerUser} option(s)`
+      )}`
+    )
+  }
+
+  await prisma.$transaction([
+    prisma.pollVote.deleteMany({
+      where: { pollId, voterMembershipId: actor.id },
+    }),
+    prisma.pollVote.createMany({
+      data: validIds.map((pollOptionId) => ({
+        pollId,
+        pollOptionId,
+        voterMembershipId: actor.id,
+      })),
+    }),
+  ])
+
+  revalidatePath(pollPath)
+}

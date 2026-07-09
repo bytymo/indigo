@@ -3,6 +3,7 @@ import { getTournamentByOrgAndSlug } from "@/lib/tournaments"
 import { requireTournamentRole } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { openPoll, closePoll } from "@/actions/polls"
+import { VoteForm } from "@/components/vote-form"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -36,6 +37,15 @@ export default async function PollDetailPage({
 
   const isAdmin = membership.role === "ADMIN"
 
+  const myVotes =
+    poll.resultStatus === "OPEN"
+      ? await prisma.pollVote.findMany({
+          where: { pollId: poll.id, voterMembershipId: membership.id },
+          select: { pollOptionId: true },
+        })
+      : []
+  const myVoteOptionIds = myVotes.map((v) => v.pollOptionId)
+
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-12">
       {error && (
@@ -50,14 +60,32 @@ export default async function PollDetailPage({
         </CardHeader>
         <CardContent className="space-y-2">
           {poll.purpose && <p className="text-muted-foreground">{poll.purpose}</p>}
-          <ul className="text-sm">
-            {poll.options.map((o) => (
-              <li key={o.id}>{o.tournamentGame.game.title}</li>
-            ))}
-          </ul>
-          <p className="text-sm text-muted-foreground">
-            Voting and results are coming next.
-          </p>
+
+          {poll.resultStatus === "OPEN" ? (
+            <VoteForm
+              pollId={poll.id}
+              maxVotesPerUser={poll.maxVotesPerUser}
+              options={poll.options.map((o) => ({
+                id: o.id,
+                title: o.tournamentGame.game.title,
+                consoleTag: o.tournamentGame.game.consoleTag,
+              }))}
+              initialSelectedIds={myVoteOptionIds}
+            />
+          ) : (
+            <>
+              <ul className="text-sm">
+                {poll.options.map((o) => (
+                  <li key={o.id}>{o.tournamentGame.game.title}</li>
+                ))}
+              </ul>
+              <p className="text-sm text-muted-foreground">
+                {poll.resultStatus === "DRAFT"
+                  ? "Voting hasn't opened yet."
+                  : "Voting is closed. Results are coming next."}
+              </p>
+            </>
+          )}
 
           {isAdmin && (poll.resultStatus === "DRAFT" || poll.resultStatus === "OPEN") && (
             <div className="pt-2">
