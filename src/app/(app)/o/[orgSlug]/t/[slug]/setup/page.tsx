@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db"
 import { toDateInputValue } from "@/lib/dates"
 import { TournamentGeneralForm } from "@/components/tournament-general-form"
 import { TournamentGamesTab } from "@/components/tournament-games-tab"
+import { TournamentScoringForm } from "@/components/tournament-scoring-form"
+import type { ScoringConfig } from "@/lib/scoring"
 import {
   Tabs,
   TabsContent,
@@ -34,6 +36,10 @@ export default async function TournamentSetupPage({
   const days = await prisma.tournamentDay.findMany({
     where: { tournamentId: tournament.id },
     orderBy: { dayNumber: "asc" },
+  })
+
+  const scoringScheme = await prisma.scoringScheme.findUnique({
+    where: { tournamentId: tournament.id },
   })
 
   return (
@@ -79,11 +85,11 @@ export default async function TournamentSetupPage({
         </TabsContent>
 
         <TabsContent value="scoring">
-          <Card>
-            <CardContent className="py-12 text-center text-muted-foreground">
-              Coming soon.
-            </CardContent>
-          </Card>
+          <TournamentScoringForm
+            tournamentId={tournament.id}
+            initialType={scoringScheme?.type ?? "LINEAR"}
+            initialConfig={(scoringScheme?.config as ScoringConfig | null) ?? {}}
+          />
         </TabsContent>
 
         <TabsContent value="phase">
