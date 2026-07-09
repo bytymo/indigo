@@ -115,6 +115,44 @@ export function buildBracketMatches(
   ]
 }
 
+/**
+ * Derives final 1st-4th team placements once the bracket is fully decided.
+ * Returns null while anything is still pending — including while waiting
+ * on the reset match (7), which only plays if the losers-bracket side
+ * (team2) wins the grand final (6).
+ */
+export function computeBracketPlacements(
+  matches: { matchNumber: number; status: string; team1Id: string | null; team2Id: string | null; winnerTeamId: string | null }[]
+): { teamId: string; placement: number }[] | null {
+  const byNumber = new Map(matches.map((m) => [m.matchNumber, m]))
+  const m4 = byNumber.get(4)
+  const m5 = byNumber.get(5)
+  const m6 = byNumber.get(6)
+  const m7 = byNumber.get(7)
+  if (!m4 || !m5 || !m6 || !m7) return null
+  if (m6.status !== "COMPLETE" || !m6.winnerTeamId || !m6.team1Id || !m6.team2Id) return null
+  if (m4.status !== "COMPLETE" || !m4.winnerTeamId || !m4.team1Id || !m4.team2Id) return null
+  if (m5.status !== "COMPLETE" || !m5.winnerTeamId || !m5.team1Id || !m5.team2Id) return null
+
+  const resetNeeded = m6.winnerTeamId !== m6.team1Id
+  if (resetNeeded && (m7.status !== "COMPLETE" || !m7.winnerTeamId || !m7.team1Id || !m7.team2Id)) {
+    return null
+  }
+
+  const finalMatch = resetNeeded ? m7 : m6
+  const first = finalMatch.winnerTeamId!
+  const second = finalMatch.winnerTeamId === finalMatch.team1Id ? finalMatch.team2Id! : finalMatch.team1Id!
+  const third = m5.winnerTeamId === m5.team1Id ? m5.team2Id! : m5.team1Id!
+  const fourth = m4.winnerTeamId === m4.team1Id ? m4.team2Id! : m4.team1Id!
+
+  return [
+    { teamId: first, placement: 1 },
+    { teamId: second, placement: 2 },
+    { teamId: third, placement: 3 },
+    { teamId: fourth, placement: 4 },
+  ]
+}
+
 export const MATCH_LABELS: Record<number, string> = {
   1: "Winners semifinal 1",
   2: "Winners semifinal 2",

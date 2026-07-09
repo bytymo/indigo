@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/db"
 import { requireTournamentRole } from "@/lib/auth"
-import { buildBracketMatches } from "@/lib/bracket"
+import { buildBracketMatches, computeBracketPlacements } from "@/lib/bracket"
+import { computePoints } from "@/lib/scoring"
 import type { Prisma, BracketMatch } from "@/generated/prisma/client"
 
 async function tournamentBracketPath(tournamentId: string, tournamentGameId: string) {
@@ -117,6 +118,67 @@ async function advanceBracket(
   }
 }
 
+/**
+ * Once the bracket is fully decided, writes final 1st-4th placements as
+ * ordinary GameResult rows (per decision #10) so they flow into the same
+ * standings as placement games. Bracket matches aren't wired to a specific
+ * GameSlot/day (out of scope for this pass — see project notes), so results
+ * land on the tournament's last day's slot for this game, creating it if
+ * it doesn't exist yet. Attributed to each team's captain since bracket
+ * matches don't track an individual per-match representative.
+ */
+async function recordFinalPlacements(
+  tx: Prisma.TransactionClient,
+  tournamentGameId: string,
+  enteredById: string
+) {
+  const matches = await tx.bracketMatch.findMany({ where: { tournamentGameId } })
+  const placements = computeBracketPlacements(matches)
+  if (!placements) {
+    return
+  }
+
+  const tg = await tx.tournamentGame.findUniqueOrThrow({ where: { id: tournamentGameId } })
+  const scheme = await tx.scoringScheme.findUnique({ where: { tournamentId: tg.tournamentId } })
+  if (!scheme) {
+    return
+  }
+
+  const lastDay = await tx.tournamentDay.findFirst({
+    where: { tournamentId: tg.tournamentId },
+    orderBy: { dayNumber: "desc" },
+  })
+  if (!lastDay) {
+    return
+  }
+
+  let slot = await tx.gameSlot.findUnique({
+    where: { tournamentGameId_tournamentDayId: { tournamentGameId, tournamentDayId: lastDay.id } },
+  })
+  if (!slot) {
+    slot = await tx.gameSlot.create({ data: { tournamentGameId, tournamentDayId: lastDay.id } })
+  }
+
+  const teams = await tx.team.findMany({
+    where: { id: { in: placements.map((p) => p.teamId) } },
+  })
+  const captainByTeam = new Map(teams.map((t) => [t.id, t.captainMembershipId]))
+
+  for (const { teamId, placement } of placements) {
+    const captainMembershipId = captainByTeam.get(teamId)
+    if (!captainMembershipId) continue
+
+    const points = computePoints(scheme, placement, 4)
+    await tx.gameResult.upsert({
+      where: {
+        gameSlotId_playerMembershipId: { gameSlotId: slot.id, playerMembershipId: captainMembershipId },
+      },
+      create: { gameSlotId: slot.id, playerMembershipId: captainMembershipId, placement, points, enteredById },
+      update: { placement, points, enteredById },
+    })
+  }
+}
+
 export async function recordBracketMatchWinner(formData: FormData) {
   const matchId = formData.get("matchId") as string
   const winnerTeamId = formData.get("winnerTeamId") as string
@@ -166,6 +228,7 @@ export async function recordBracketMatchWinner(formData: FormData) {
       data: { winnerTeamId, status: "COMPLETE" },
     })
     await advanceBracket(tx, match, winnerTeamId, loserTeamId)
+    await recordFinalPlacements(tx, match.tournamentGameId, actor.id)
   })
 
   revalidatePath(bracketPath)
