@@ -36,7 +36,12 @@ export default async function AppLayout({
               <Inbox className="size-4" />
             </Link>
           </Button>
-          <UserMenu name={user.name} email={user.email} avatarUrl={user.avatarUrl} />
+          <UserMenu
+            name={user.name}
+            username={user.username}
+            email={user.email}
+            avatarUrl={user.avatarUrl}
+          />
         </div>
       </header>
       <main className="flex-1">{children}</main>

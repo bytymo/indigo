@@ -7,14 +7,16 @@ import type { OrganizationRole, TournamentRole } from "@/generated/prisma/client
 /// Looks up (and lazily creates) the public.User row matching the current
 /// Supabase Auth session. There's no Postgres trigger syncing auth.users
 /// into public.User, so the first authenticated request for a given user
-/// is what creates their row.
+/// is what creates their row. Guests (signInAnonymously()) are real
+/// sessions with no email — only session existence is required here, not
+/// an email; the join flow (actions/join.ts) is what sets username/name.
 export const getCurrentUser = cache(async () => {
   const supabase = await createClient()
   const {
     data: { user: authUser },
   } = await supabase.auth.getUser()
 
-  if (!authUser?.email) {
+  if (!authUser) {
     return null
   }
 
@@ -23,7 +25,7 @@ export const getCurrentUser = cache(async () => {
     update: {},
     create: {
       id: authUser.id,
-      email: authUser.email,
+      email: authUser.email ?? null,
       name: (authUser.user_metadata?.full_name as string | undefined) ?? null,
       avatarUrl: (authUser.user_metadata?.avatar_url as string | undefined) ?? null,
     },

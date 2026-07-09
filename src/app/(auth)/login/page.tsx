@@ -104,11 +104,19 @@ export default async function LoginPage({
           </Button>
         </form>
       </CardContent>
-      <CardFooter className="justify-center text-sm text-muted-foreground">
-        No account?&nbsp;
-        <Link href="/signup" className="underline underline-offset-4">
-          Sign up
-        </Link>
+      <CardFooter className="flex-col gap-1 text-sm text-muted-foreground">
+        <div>
+          No account?&nbsp;
+          <Link href="/signup" className="underline underline-offset-4">
+            Sign up
+          </Link>
+        </div>
+        <div>
+          Just have an access code?&nbsp;
+          <Link href="/join" className="underline underline-offset-4">
+            Join a tournament
+          </Link>
+        </div>
       </CardFooter>
     </Card>
   )

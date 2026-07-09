@@ -14,28 +14,40 @@ import {
 
 export function UserMenu({
   name,
+  username,
   email,
   avatarUrl,
 }: {
   name: string | null
-  email: string
+  username: string | null
+  email: string | null
   avatarUrl: string | null
 }) {
-  const initial = (name ?? email).charAt(0).toUpperCase()
+  const displayLabel = name ?? username ?? email ?? "Guest"
+  const initial = displayLabel.charAt(0).toUpperCase()
+  const isGuest = !email
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="outline-none">
         <Avatar className="size-8">
-          {avatarUrl && <AvatarImage src={avatarUrl} alt={name ?? email} />}
+          {avatarUrl && <AvatarImage src={avatarUrl} alt={displayLabel} />}
           <AvatarFallback>{initial}</AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel className="max-w-48 truncate font-normal text-muted-foreground">
-          {email}
+          {isGuest ? `${displayLabel} (guest)` : displayLabel}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {isGuest && (
+          <>
+            <DropdownMenuItem asChild>
+              <Link href="/claim">Save your progress</Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem asChild>
           <Link href="/inbox">Inbox</Link>
         </DropdownMenuItem>
