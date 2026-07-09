@@ -1,0 +1,591 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// Connection URLs live in prisma.config.ts (CLI/migrations) and in the
+// driver adapter passed to `new PrismaClient({ adapter })` at runtime
+// (src/lib/db.ts) — Prisma 7 removed url/directUrl from this block.
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Enums ----------
+
+enum OrganizationRole {
+  OWNER
+  MEMBER
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+}
+
+enum TournamentRole {
+  ADMIN
+  CAPTAIN
+  PLAYER
+}
+
+enum TournamentPhase {
+  SETUP
+  SIGNUP_DRAFT
+  VOTING
+  ASSIGNMENTS
+  LIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum DraftOrderStyle {
+  SNAKE
+  STRAIGHT
+}
+
+enum GameFormat {
+  PLACEMENT
+  BRACKET_4
+}
+
+enum TournamentGameStatus {
+  CANDIDATE
+  SELECTED
+}
+
+enum PollResultStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  FINALIZED
+}
+
+enum GameSlotStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum BracketSide {
+  WINNERS
+  LOSERS
+  GRAND_FINAL
+  RESET
+}
+
+enum BracketMatchStatus {
+  PENDING
+  READY
+  IN_PROGRESS
+  COMPLETE
+}
+
+enum ScoringSchemeType {
+  LINEAR
+  WINNER_TAKE_ALL
+  BONUS_PUNISHMENT
+  CUSTOM
+}
+
+enum InviteScope {
+  ORGANIZATION
+  TOURNAMENT_ROLE
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+// ---------- Identity ----------
+
+/// Mirrors Supabase auth.users — id must match the Supabase Auth UID exactly
+/// (set explicitly on create, never generated here).
+model User {
+  id        String   @id @db.Uuid
+  email     String   @unique
+  username  String?  @unique
+  name      String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+
+  organizationsCreated    Organization[]           @relation("OrganizationCreatedBy")
+  organizationMemberships OrganizationMembership[]
+  tournamentsCreated      Tournament[]             @relation("TournamentCreatedBy")
+  tournamentMemberships   TournamentMembership[]
+  invitesSent             Invite[]                 @relation("InviteInvitedBy")
+  inboxItems              InboxItem[]
+  pushSubscriptions       PushSubscription[]
+}
+
+model Organization {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  createdById String   @db.Uuid
+  createdBy   User     @relation("OrganizationCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+
+  memberships OrganizationMembership[]
+  tournaments Tournament[]
+  invites     Invite[]
+}
+
+model OrganizationMembership {
+  id             String           @id @default(cuid())
+  userId         String           @db.Uuid
+  user           User             @relation(fields: [userId], references: [id])
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  role           OrganizationRole
+  status         MembershipStatus
+  joinedAt       DateTime         @default(now())
+
+  @@unique([userId, organizationId])
+}
+
+// ---------- Tournament core ----------
+
+model Tournament {
+  id              String          @id @default(cuid())
+  organizationId  String
+  organization    Organization    @relation(fields: [organizationId], references: [id])
+  name            String
+  slug            String
+  accessCode      String          @unique
+  phase           TournamentPhase @default(SETUP)
+  signupStart     DateTime?
+  signupEnd       DateTime?
+  draftDate       DateTime?
+  votingStart     DateTime?
+  votingEnd       DateTime?
+  draftOrderStyle DraftOrderStyle @default(SNAKE)
+  createdById     String          @db.Uuid
+  createdBy       User            @relation("TournamentCreatedBy", fields: [createdById], references: [id])
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  days                TournamentDay[]
+  memberships         TournamentMembership[]
+  invites             Invite[]
+  teams               Team[]
+  captainsGameResults CaptainsGameResult[]
+  draftPicks          DraftPick[]
+  tournamentGames     TournamentGame[]
+  polls               Poll[]
+  scoringScheme       ScoringScheme?
+  chatMessages        ChatMessage[]
+  inboxItems          InboxItem[]
+  auditLogs           AuditLog[]
+
+  @@unique([organizationId, slug])
+}
+
+model TournamentDay {
+  id           String     @id @default(cuid())
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id])
+  date         DateTime   @db.Date
+  dayNumber    Int
+  label        String?
+
+  gameSlots GameSlot[]
+
+  @@unique([tournamentId, dayNumber])
+}
+
+model TournamentMembership {
+  id           String           @id @default(cuid())
+  userId       String           @db.Uuid
+  user         User             @relation(fields: [userId], references: [id])
+  tournamentId String
+  tournament   Tournament       @relation(fields: [tournamentId], references: [id])
+  role         TournamentRole
+  status       MembershipStatus
+  joinedAt     DateTime         @default(now())
+
+  /// Current roster assignment — set once drafted. Kept separate from
+  /// DraftPick (the immutable "when/in what order were they picked" event
+  /// record) so every team-badge render doesn't have to join through draft
+  /// history just to find out who's on which team right now.
+  teamId                String?
+  team                  Team?                @relation("TeamRoster", fields: [teamId], references: [id])
+  captainOfTeam         Team?                @relation("TeamCaptain")
+  draftPicks            DraftPick[]
+  pollsCreated          Poll[]
+  pollVotes             PollVote[]
+  confidenceSurveysMade ConfidenceSurvey[]
+  confidenceResponses   ConfidenceResponse[]
+  gameAssignments       GameAssignment[]     @relation("GameAssignmentPlayer")
+  assignmentsMade       GameAssignment[]     @relation("GameAssignmentAssignedBy")
+  substitutedIn         GameAssignment[]     @relation("GameAssignmentSubstituteFor")
+  gameResults           GameResult[]         @relation("GameResultPlayer")
+  gameResultsEntered    GameResult[]         @relation("GameResultEnteredBy")
+  bracketMatchesAsP1    BracketMatch[]       @relation("BracketMatchPlayer1")
+  bracketMatchesAsP2    BracketMatch[]       @relation("BracketMatchPlayer2")
+  gameComments          GameComment[]
+  chatMessages          ChatMessage[]
+  auditLogActions       AuditLog[]
+
+  @@unique([userId, tournamentId])
+  @@index([tournamentId, role])
+}
+
+model Invite {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  tournamentId   String?
+  tournament     Tournament?       @relation(fields: [tournamentId], references: [id])
+  scope          InviteScope
+  orgRole        OrganizationRole?
+  tournamentRole TournamentRole?
+  email          String?
+  username       String?
+  invitedById    String            @db.Uuid
+  invitedBy      User              @relation("InviteInvitedBy", fields: [invitedById], references: [id])
+  status         InviteStatus      @default(PENDING)
+  token          String            @unique
+  createdAt      DateTime          @default(now())
+  respondedAt    DateTime?
+}
+
+// ---------- Teams & draft ----------
+
+model Team {
+  id                  String                @id @default(cuid())
+  tournamentId        String
+  tournament          Tournament            @relation(fields: [tournamentId], references: [id])
+  name                String
+  captainMembershipId String?               @unique
+  captain             TournamentMembership? @relation("TeamCaptain", fields: [captainMembershipId], references: [id])
+  logoUrl             String?
+  colorHex            String?
+
+  members               TournamentMembership[] @relation("TeamRoster")
+  captainsGameResult    CaptainsGameResult?
+  draftPicks            DraftPick[]
+  gameAssignments       GameAssignment[]
+  confidenceSurveys     ConfidenceSurvey[]
+  bracketMatchesAsTeam1 BracketMatch[]         @relation("BracketMatchTeam1")
+  bracketMatchesAsTeam2 BracketMatch[]         @relation("BracketMatchTeam2")
+  bracketMatchesWon     BracketMatch[]         @relation("BracketMatchWinner")
+
+  @@unique([tournamentId, name])
+}
+
+model CaptainsGameResult {
+  id           String     @id @default(cuid())
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id])
+  teamId       String     @unique
+  team         Team       @relation(fields: [teamId], references: [id])
+  rank         Int
+}
+
+model DraftPick {
+  id                 String               @id @default(cuid())
+  tournamentId       String
+  tournament         Tournament           @relation(fields: [tournamentId], references: [id])
+  teamId             String
+  team               Team                 @relation(fields: [teamId], references: [id])
+  playerMembershipId String
+  player             TournamentMembership @relation(fields: [playerMembershipId], references: [id])
+  round              Int
+  pickNumber         Int
+  createdAt          DateTime             @default(now())
+
+  @@unique([tournamentId, playerMembershipId])
+  @@unique([tournamentId, round, pickNumber])
+}
+
+// ---------- Games (global library) & voting ----------
+
+/// Global, shared across every organization.
+model Game {
+  id          String   @id @default(cuid())
+  title       String
+  consoleTag  String?
+  description String?
+  createdAt   DateTime @default(now())
+
+  tournamentGames TournamentGame[]
+
+  @@index([title])
+}
+
+model TournamentGame {
+  id                   String               @id @default(cuid())
+  tournamentId         String
+  tournament           Tournament           @relation(fields: [tournamentId], references: [id])
+  gameId               String
+  game                 Game                 @relation(fields: [gameId], references: [id])
+  format               GameFormat           @default(PLACEMENT)
+  retainedFromPrevious Boolean              @default(false)
+  status               TournamentGameStatus @default(CANDIDATE)
+
+  pollOptions         PollOption[]
+  gameSlots           GameSlot[]
+  gameAssignments     GameAssignment[]
+  bracketMatches      BracketMatch[]
+  confidenceResponses ConfidenceResponse[]
+
+  @@unique([tournamentId, gameId])
+}
+
+model Poll {
+  id               String               @id @default(cuid())
+  tournamentId     String
+  tournament       Tournament           @relation(fields: [tournamentId], references: [id])
+  name             String
+  purpose          String?
+  maxVotesPerUser  Int                  @default(1)
+  anonymous        Boolean              @default(true)
+  startAt          DateTime
+  endAt            DateTime
+  numWinnersNeeded Int?
+  resultStatus     PollResultStatus     @default(DRAFT)
+  createdById      String
+  createdBy        TournamentMembership @relation(fields: [createdById], references: [id])
+  createdAt        DateTime             @default(now())
+
+  options   PollOption[]
+  pollVotes PollVote[]
+}
+
+model PollOption {
+  id               String         @id @default(cuid())
+  pollId           String
+  poll             Poll           @relation(fields: [pollId], references: [id])
+  tournamentGameId String
+  tournamentGame   TournamentGame @relation(fields: [tournamentGameId], references: [id])
+
+  votes PollVote[]
+
+  @@unique([pollId, tournamentGameId])
+}
+
+/// Vote rows exist only to enforce one-vote-per-option and count ballots.
+/// No query surface reachable by non-admin code may join voterMembershipId
+/// back to a user-facing payload — see lib/permissions.ts / getPollResults().
+model PollVote {
+  id                String               @id @default(cuid())
+  pollId            String
+  poll              Poll                 @relation(fields: [pollId], references: [id])
+  pollOptionId      String
+  pollOption        PollOption           @relation(fields: [pollOptionId], references: [id])
+  voterMembershipId String
+  voter             TournamentMembership @relation(fields: [voterMembershipId], references: [id])
+  createdAt         DateTime             @default(now())
+
+  @@unique([pollOptionId, voterMembershipId])
+}
+
+/// Team-scoped, NOT anonymous — captains see each player's score per game.
+model ConfidenceSurvey {
+  id          String               @id @default(cuid())
+  teamId      String
+  team        Team                 @relation(fields: [teamId], references: [id])
+  createdById String
+  createdBy   TournamentMembership @relation(fields: [createdById], references: [id])
+  dueAt       DateTime?
+  createdAt   DateTime             @default(now())
+
+  responses ConfidenceResponse[]
+}
+
+model ConfidenceResponse {
+  id                 String               @id @default(cuid())
+  surveyId           String
+  survey             ConfidenceSurvey     @relation(fields: [surveyId], references: [id])
+  tournamentGameId   String
+  tournamentGame     TournamentGame       @relation(fields: [tournamentGameId], references: [id])
+  playerMembershipId String
+  player             TournamentMembership @relation(fields: [playerMembershipId], references: [id])
+  score              Int
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@unique([surveyId, tournamentGameId, playerMembershipId])
+}
+
+// ---------- Scheduling, assignments & scoring ----------
+
+model GameSlot {
+  id               String         @id @default(cuid())
+  tournamentGameId String
+  tournamentGame   TournamentGame @relation(fields: [tournamentGameId], references: [id])
+  tournamentDayId  String
+  tournamentDay    TournamentDay  @relation(fields: [tournamentDayId], references: [id])
+  scheduledStart   DateTime?
+  scheduledEnd     DateTime?
+  status           GameSlotStatus @default(SCHEDULED)
+
+  assignments    GameAssignment[]
+  results        GameResult[]
+  comments       GameComment[]
+  bracketMatches BracketMatch[]
+
+  @@unique([tournamentGameId, tournamentDayId])
+}
+
+/// unique(tournamentGameId, playerMembershipId) is what enforces "can't play
+/// both instances of the same game" at the DB level (tournamentGameId is
+/// denormalized from gameSlot for exactly this purpose). Applies equally to
+/// bracket-format games, where this is who represents the team that day.
+model GameAssignment {
+  id                        String                @id @default(cuid())
+  gameSlotId                String
+  gameSlot                  GameSlot              @relation(fields: [gameSlotId], references: [id])
+  tournamentGameId          String
+  tournamentGame            TournamentGame        @relation(fields: [tournamentGameId], references: [id])
+  teamId                    String
+  team                      Team                  @relation(fields: [teamId], references: [id])
+  playerMembershipId        String
+  player                    TournamentMembership  @relation("GameAssignmentPlayer", fields: [playerMembershipId], references: [id])
+  assignedById              String
+  assignedBy                TournamentMembership  @relation("GameAssignmentAssignedBy", fields: [assignedById], references: [id])
+  isSubstitution            Boolean               @default(false)
+  substituteForMembershipId String?
+  substituteFor             TournamentMembership? @relation("GameAssignmentSubstituteFor", fields: [substituteForMembershipId], references: [id])
+  confirmedAt               DateTime?
+  createdAt                 DateTime              @default(now())
+
+  @@unique([gameSlotId, playerMembershipId])
+  @@unique([tournamentGameId, playerMembershipId])
+}
+
+model ScoringScheme {
+  id           String            @id @default(cuid())
+  tournamentId String            @unique
+  tournament   Tournament        @relation(fields: [tournamentId], references: [id])
+  type         ScoringSchemeType
+  config       Json
+}
+
+model GameResult {
+  id                 String               @id @default(cuid())
+  gameSlotId         String
+  gameSlot           GameSlot             @relation(fields: [gameSlotId], references: [id])
+  playerMembershipId String
+  player             TournamentMembership @relation("GameResultPlayer", fields: [playerMembershipId], references: [id])
+  placement          Int
+  points             Float
+  enteredById        String
+  enteredBy          TournamentMembership @relation("GameResultEnteredBy", fields: [enteredById], references: [id])
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@unique([gameSlotId, playerMembershipId])
+}
+
+/// Fixed 6-match, 4-team double-elimination template (2 WB semis, 1 LB
+/// round 1, 1 WB final, 1 LB final, 1 Grand Final) plus an optional 7th
+/// bracket-reset match. nextMatchWinnerSlotId/nextMatchLoserSlotId are
+/// plain pointers (not Prisma relations) into this same table, wired up
+/// once at generation time — modeling them as a self-relation would need
+/// awkward back-arrays for a shape that's really just a fixed template.
+model BracketMatch {
+  id                    String                @id @default(cuid())
+  tournamentGameId      String
+  tournamentGame        TournamentGame        @relation(fields: [tournamentGameId], references: [id])
+  gameSlotId            String?
+  gameSlot              GameSlot?             @relation(fields: [gameSlotId], references: [id])
+  round                 Int
+  matchNumber           Int
+  bracketSide           BracketSide
+  team1Id               String?
+  team1                 Team?                 @relation("BracketMatchTeam1", fields: [team1Id], references: [id])
+  team2Id               String?
+  team2                 Team?                 @relation("BracketMatchTeam2", fields: [team2Id], references: [id])
+  player1MembershipId   String?
+  player1               TournamentMembership? @relation("BracketMatchPlayer1", fields: [player1MembershipId], references: [id])
+  player2MembershipId   String?
+  player2               TournamentMembership? @relation("BracketMatchPlayer2", fields: [player2MembershipId], references: [id])
+  score1                Int?
+  score2                Int?
+  winnerTeamId          String?
+  winner                Team?                 @relation("BracketMatchWinner", fields: [winnerTeamId], references: [id])
+  status                BracketMatchStatus    @default(PENDING)
+  nextMatchWinnerSlotId String?
+  nextMatchLoserSlotId  String?
+
+  @@unique([tournamentGameId, matchNumber])
+  @@index([nextMatchWinnerSlotId])
+  @@index([nextMatchLoserSlotId])
+}
+
+// ---------- Comments, chat, inbox, push, audit ----------
+
+model GameComment {
+  id                 String               @id @default(cuid())
+  gameSlotId         String
+  gameSlot           GameSlot             @relation(fields: [gameSlotId], references: [id])
+  authorMembershipId String
+  author             TournamentMembership @relation(fields: [authorMembershipId], references: [id])
+  body               String
+  createdAt          DateTime             @default(now())
+
+  @@index([gameSlotId, createdAt])
+}
+
+model ChatMessage {
+  id                 String               @id @default(cuid())
+  tournamentId       String
+  tournament         Tournament           @relation(fields: [tournamentId], references: [id])
+  authorMembershipId String
+  author             TournamentMembership @relation(fields: [authorMembershipId], references: [id])
+  body               String
+  createdAt          DateTime             @default(now())
+
+  @@index([tournamentId, createdAt])
+}
+
+/// Cross-tournament — recipientUserId (not membership) so the personal
+/// inbox page can query one user's items across every org/tournament at
+/// once; tournamentId is kept only for scoping/deep-link context.
+model InboxItem {
+  id              String      @id @default(cuid())
+  recipientUserId String      @db.Uuid
+  recipient       User        @relation(fields: [recipientUserId], references: [id])
+  tournamentId    String?
+  tournament      Tournament? @relation(fields: [tournamentId], references: [id])
+  type            String
+  payload         Json?
+  readAt          DateTime?
+  link            String?
+  createdAt       DateTime    @default(now())
+
+  @@index([recipientUserId, readAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id])
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+}
+
+/// Backs every admin override (votes, assignments, scores) with one
+/// traceable mechanism instead of a bespoke audit trail per feature.
+model AuditLog {
+  id                String               @id @default(cuid())
+  tournamentId      String
+  tournament        Tournament           @relation(fields: [tournamentId], references: [id])
+  actorMembershipId String
+  actor             TournamentMembership @relation(fields: [actorMembershipId], references: [id])
+  action            String
+  entityType        String
+  entityId          String
+  before            Json?
+  after             Json?
+  createdAt         DateTime             @default(now())
+
+  @@index([tournamentId, entityType, entityId])
+}
