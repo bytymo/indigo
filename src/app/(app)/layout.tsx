@@ -21,6 +21,10 @@ export default async function AppLayout({
 
   const organizations = memberships.map((m) => m.organization)
 
+  const unreadCount = await prisma.inboxItem.count({
+    where: { recipientUserId: user.id, readAt: null },
+  })
+
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex h-14 items-center justify-between border-b px-4">
@@ -31,9 +35,12 @@ export default async function AppLayout({
           {organizations.length > 0 && <OrgSwitcher organizations={organizations} />}
         </div>
         <div className="flex items-center gap-2">
-          <Button asChild variant="ghost" size="icon">
-            <Link href="/inbox" aria-label="Inbox">
+          <Button asChild variant="ghost" size="icon" className="relative">
+            <Link href="/inbox" aria-label={`Inbox${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}>
               <Inbox className="size-4" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive" />
+              )}
             </Link>
           </Button>
           <UserMenu
