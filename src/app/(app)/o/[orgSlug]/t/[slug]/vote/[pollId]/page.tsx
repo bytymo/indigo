@@ -2,8 +2,10 @@ import { notFound } from "next/navigation"
 import { getTournamentByOrgAndSlug } from "@/lib/tournaments"
 import { requireTournamentRole } from "@/lib/auth"
 import { prisma } from "@/lib/db"
+import { getPollResults } from "@/lib/polls"
 import { openPoll, closePoll } from "@/actions/polls"
 import { VoteForm } from "@/components/vote-form"
+import { FinalizePollForm } from "@/components/finalize-poll-form"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -46,6 +48,25 @@ export default async function PollDetailPage({
       : []
   const myVoteOptionIds = myVotes.map((v) => v.pollOptionId)
 
+  const showResults = poll.resultStatus === "CLOSED" || poll.resultStatus === "FINALIZED"
+  const results = showResults ? await getPollResults(poll.id) : []
+  const showReadOnlyResults = showResults && !(isAdmin && poll.resultStatus === "CLOSED")
+
+  const selectedGameIds =
+    poll.resultStatus === "FINALIZED"
+      ? new Set(
+          (
+            await prisma.tournamentGame.findMany({
+              where: {
+                id: { in: poll.options.map((o) => o.tournamentGameId) },
+                status: "SELECTED",
+              },
+              select: { id: true },
+            })
+          ).map((g) => g.id)
+        )
+      : new Set<string>()
+
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-12">
       {error && (
@@ -61,7 +82,18 @@ export default async function PollDetailPage({
         <CardContent className="space-y-2">
           {poll.purpose && <p className="text-muted-foreground">{poll.purpose}</p>}
 
-          {poll.resultStatus === "OPEN" ? (
+          {poll.resultStatus === "DRAFT" && (
+            <>
+              <ul className="text-sm">
+                {poll.options.map((o) => (
+                  <li key={o.id}>{o.tournamentGame.game.title}</li>
+                ))}
+              </ul>
+              <p className="text-sm text-muted-foreground">Voting hasn&apos;t opened yet.</p>
+            </>
+          )}
+
+          {poll.resultStatus === "OPEN" && (
             <VoteForm
               pollId={poll.id}
               maxVotesPerUser={poll.maxVotesPerUser}
@@ -72,19 +104,38 @@ export default async function PollDetailPage({
               }))}
               initialSelectedIds={myVoteOptionIds}
             />
-          ) : (
-            <>
-              <ul className="text-sm">
-                {poll.options.map((o) => (
-                  <li key={o.id}>{o.tournamentGame.game.title}</li>
-                ))}
-              </ul>
-              <p className="text-sm text-muted-foreground">
-                {poll.resultStatus === "DRAFT"
-                  ? "Voting hasn't opened yet."
-                  : "Voting is closed. Results are coming next."}
-              </p>
-            </>
+          )}
+
+          {showReadOnlyResults && (
+            <ul className="space-y-1 text-sm">
+              {results.map((r, i) => (
+                <li key={r.pollOptionId} className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2">
+                    <span className="text-muted-foreground">{i + 1}.</span>
+                    {r.title}
+                    {r.consoleTag && (
+                      <span className="text-muted-foreground">({r.consoleTag})</span>
+                    )}
+                    {selectedGameIds.has(r.tournamentGameId) && (
+                      <Badge variant="secondary">Winner</Badge>
+                    )}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {r.voteCount} vote{r.voteCount === 1 ? "" : "s"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {isAdmin && poll.resultStatus === "CLOSED" && (
+            <div className="pt-2">
+              <FinalizePollForm
+                pollId={poll.id}
+                results={results}
+                numWinnersNeeded={poll.numWinnersNeeded}
+              />
+            </div>
           )}
 
           {isAdmin && (poll.resultStatus === "DRAFT" || poll.resultStatus === "OPEN") && (

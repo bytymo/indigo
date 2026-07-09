@@ -210,3 +210,62 @@ export async function castVote(formData: FormData) {
 
   revalidatePath(pollPath)
 }
+
+export async function finalizePoll(formData: FormData) {
+  const pollId = formData.get("pollId") as string
+  if (!pollId) {
+    redirect("/organizations")
+  }
+
+  const poll = await prisma.poll.findUniqueOrThrow({ where: { id: pollId } })
+  const actor = await requireTournamentRole(poll.tournamentId, ["ADMIN"])
+  const { votePath } = await tournamentVotePath(poll.tournamentId)
+  const pollPath = `${votePath}/${pollId}`
+
+  if (poll.resultStatus !== "CLOSED") {
+    redirect(`${pollPath}?error=${encodeURIComponent("Only closed polls can be finalized")}`)
+  }
+
+  let winningTournamentGameIds: string[] = []
+  try {
+    const raw = formData.get("winningTournamentGameIds") as string | null
+    winningTournamentGameIds = raw ? JSON.parse(raw) : []
+  } catch {
+    winningTournamentGameIds = []
+  }
+
+  if (winningTournamentGameIds.length === 0) {
+    redirect(`${pollPath}?error=${encodeURIComponent("Select at least one winning game")}`)
+  }
+
+  const validOptions = await prisma.pollOption.findMany({
+    where: { pollId, tournamentGameId: { in: winningTournamentGameIds } },
+    select: { tournamentGameId: true },
+  })
+  const validGameIds = validOptions.map((o) => o.tournamentGameId)
+
+  await prisma.$transaction([
+    prisma.tournamentGame.updateMany({
+      where: { id: { in: validGameIds }, tournamentId: poll.tournamentId },
+      data: { status: "SELECTED" },
+    }),
+    prisma.poll.update({
+      where: { id: pollId },
+      data: { resultStatus: "FINALIZED" },
+    }),
+    prisma.auditLog.create({
+      data: {
+        tournamentId: poll.tournamentId,
+        actorMembershipId: actor.id,
+        action: "POLL_FINALIZED",
+        entityType: "Poll",
+        entityId: pollId,
+        before: { resultStatus: poll.resultStatus },
+        after: { resultStatus: "FINALIZED", selectedTournamentGameIds: validGameIds },
+      },
+    }),
+  ])
+
+  revalidatePath(votePath)
+  revalidatePath(pollPath)
+}
