@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import { getTournamentByOrgAndSlug } from "@/lib/tournaments"
 import { requireTournamentRole } from "@/lib/auth"
@@ -62,14 +63,22 @@ export default async function AssignmentsPage({
     <div className="space-y-6 px-4 py-8">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-medium">Assignments</h2>
-        {isAdmin && (
-          <form action={generateGameSlots}>
-            <input type="hidden" name="tournamentId" value={tournament.id} />
-            <Button type="submit" size="sm" variant="secondary">
-              Generate game slots
-            </Button>
-          </form>
-        )}
+        <div className="flex items-center gap-4">
+          <Link
+            href={`/o/${orgSlug}/t/${slug}/confidence`}
+            className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+          >
+            Confidence surveys
+          </Link>
+          {isAdmin && (
+            <form action={generateGameSlots}>
+              <input type="hidden" name="tournamentId" value={tournament.id} />
+              <Button type="submit" size="sm" variant="secondary">
+                Generate game slots
+              </Button>
+            </form>
+          )}
+        </div>
       </div>
 
       {error && (
