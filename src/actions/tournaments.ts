@@ -2,13 +2,10 @@
 
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/db"
-import { requireUser, requireOrganizationRole } from "@/lib/auth"
+import { requireUser, requireOrganizationRole, requireTournamentRole } from "@/lib/auth"
 import { slugify } from "@/lib/slug"
+import { toDateOrNull } from "@/lib/dates"
 import type { DraftOrderStyle } from "@/generated/prisma/client"
-
-function toDate(value: FormDataEntryValue | null) {
-  return typeof value === "string" && value ? new Date(value) : null
-}
 
 export async function createTournament(formData: FormData) {
   const organizationId = formData.get("organizationId") as string
@@ -70,11 +67,11 @@ export async function createTournament(formData: FormData) {
       slug,
       accessCode,
       draftOrderStyle,
-      signupStart: toDate(formData.get("signupStart")),
-      signupEnd: toDate(formData.get("signupEnd")),
-      draftDate: toDate(formData.get("draftDate")),
-      votingStart: toDate(formData.get("votingStart")),
-      votingEnd: toDate(formData.get("votingEnd")),
+      signupStart: toDateOrNull(formData.get("signupStart")),
+      signupEnd: toDateOrNull(formData.get("signupEnd")),
+      draftDate: toDateOrNull(formData.get("draftDate")),
+      votingStart: toDateOrNull(formData.get("votingStart")),
+      votingEnd: toDateOrNull(formData.get("votingEnd")),
       createdById: user.id,
       days: {
         create: days.map((day, index) => ({
@@ -93,4 +90,52 @@ export async function createTournament(formData: FormData) {
   })
 
   redirect(`/o/${organization.slug}/t/${tournament.slug}`)
+}
+
+export async function updateTournamentGeneral(formData: FormData) {
+  const tournamentId = formData.get("tournamentId") as string
+  if (!tournamentId) {
+    redirect("/organizations")
+  }
+
+  await requireTournamentRole(tournamentId, ["ADMIN"])
+
+  const tournament = await prisma.tournament.findUniqueOrThrow({
+    where: { id: tournamentId },
+    include: { organization: true },
+  })
+  const setupUrl = `/o/${tournament.organization.slug}/t/${tournament.slug}/setup`
+
+  const name = (formData.get("name") as string | null)?.trim()
+  const accessCode = (formData.get("accessCode") as string | null)?.trim()
+  const draftOrderStyle = formData.get("draftOrderStyle") as DraftOrderStyle
+
+  if (!name || !accessCode) {
+    redirect(`${setupUrl}?error=${encodeURIComponent("Name and access code are required")}`)
+  }
+
+  if (accessCode !== tournament.accessCode) {
+    const existingCode = await prisma.tournament.findUnique({ where: { accessCode } })
+    if (existingCode) {
+      redirect(
+        `${setupUrl}?error=${encodeURIComponent("That access code is already in use — try another.")}`
+      )
+    }
+  }
+
+  await prisma.tournament.update({
+    where: { id: tournamentId },
+    data: {
+      name,
+      accessCode,
+      draftOrderStyle,
+      signupStart: toDateOrNull(formData.get("signupStart")),
+      signupEnd: toDateOrNull(formData.get("signupEnd")),
+      draftDate: toDateOrNull(formData.get("draftDate")),
+      votingStart: toDateOrNull(formData.get("votingStart")),
+      votingEnd: toDateOrNull(formData.get("votingEnd")),
+    },
+  })
+
+  redirect(`${setupUrl}?saved=1`)
 }
