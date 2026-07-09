@@ -3,6 +3,7 @@ import { getTournamentByOrgAndSlug } from "@/lib/tournaments"
 import { requireTournamentRole } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { CaptainsGameForm } from "@/components/captains-game-form"
+import { DraftBoard } from "@/components/draft-board"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
 export default async function DraftPage({
@@ -84,11 +85,11 @@ export default async function DraftPage({
       )}
 
       {allRanked && (
-        <Card>
-          <CardContent className="py-12 text-center text-muted-foreground">
-            Draft order is set. The live draft room is coming next.
-          </CardContent>
-        </Card>
+        <DraftBoard
+          tournamentId={tournament.id}
+          draftOrderStyle={tournament.draftOrderStyle}
+          viewerMembership={membership}
+        />
       )}
     </div>
   )
