@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { getTournamentByOrgAndSlug } from "@/lib/tournaments"
 import { requireTournamentRole } from "@/lib/auth"
 import { prisma } from "@/lib/db"
+import { TeamBadge } from "@/components/team-badge"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
@@ -65,11 +66,7 @@ export default async function LivePage({
                 <li key={s.team.id} className="flex items-center justify-between px-4 py-3">
                   <div className="flex items-center gap-3">
                     <span className="w-5 text-sm text-muted-foreground">{i + 1}.</span>
-                    <span
-                      className="size-2.5 rounded-full"
-                      style={{ backgroundColor: s.team.colorHex ?? "#999" }}
-                    />
-                    <span className="font-medium">{s.team.name}</span>
+                    <TeamBadge team={s.team} className="font-medium" />
                   </div>
                   <span className="text-sm text-muted-foreground">{s.points} pts</span>
                 </li>

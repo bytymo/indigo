@@ -3,7 +3,10 @@ import { getTournamentByOrgAndSlug } from "@/lib/tournaments"
 import { requireTournamentRole } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { addPlayerManually } from "@/actions/roster"
+import { updateTeamBranding } from "@/actions/teams"
+import { canAssignPlayer } from "@/lib/permissions"
 import { PromoteCaptainDialog } from "@/components/promote-captain-dialog"
+import { TeamBadge } from "@/components/team-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -39,13 +42,6 @@ function RosterSection({
                 <span className="font-medium">
                   {m.user.name ?? m.user.username ?? "Unnamed"}
                 </span>
-                {m.team && (
-                  <span
-                    className="inline-block size-2.5 rounded-full"
-                    style={{ backgroundColor: m.team.colorHex ?? "#999" }}
-                    title={m.team.name}
-                  />
-                )}
                 {!m.user.email && (
                   <Badge variant="secondary" className="text-xs">
                     Guest
@@ -54,7 +50,7 @@ function RosterSection({
               </div>
               <div className="flex items-center gap-3">
                 {m.team && (
-                  <span className="text-sm text-muted-foreground">{m.team.name}</span>
+                  <TeamBadge team={m.team} className="text-sm text-muted-foreground" />
                 )}
                 {showPromote && (
                   <PromoteCaptainDialog
@@ -95,11 +91,17 @@ export default async function RosterPage({
   ])
   const canManage = membership.role === "ADMIN" || membership.role === "CAPTAIN"
 
-  const memberships = await prisma.tournamentMembership.findMany({
-    where: { tournamentId: tournament.id, status: "ACTIVE" },
-    include: { user: true, team: true },
-    orderBy: { joinedAt: "asc" },
-  })
+  const [memberships, teams] = await Promise.all([
+    prisma.tournamentMembership.findMany({
+      where: { tournamentId: tournament.id, status: "ACTIVE" },
+      include: { user: true, team: true },
+      orderBy: { joinedAt: "asc" },
+    }),
+    prisma.team.findMany({
+      where: { tournamentId: tournament.id },
+      orderBy: { name: "asc" },
+    }),
+  ])
 
   const admins = memberships.filter((m) => m.role === "ADMIN")
   const captains = memberships.filter((m) => m.role === "CAPTAIN")
@@ -145,6 +147,45 @@ export default async function RosterPage({
             </form>
           </CardContent>
         </Card>
+      )}
+
+      {teams.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium text-muted-foreground">Teams</h3>
+          <Card>
+            <CardContent className="divide-y py-0">
+              {teams.map((team) => (
+                <div key={team.id} className="flex items-center justify-between gap-3 py-3">
+                  <TeamBadge team={team} className="font-medium" />
+                  {canAssignPlayer(membership, team.id) && (
+                    <form
+                      action={updateTeamBranding}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <input type="hidden" name="teamId" value={team.id} />
+                      <input
+                        type="color"
+                        name="colorHex"
+                        defaultValue={team.colorHex ?? "#999999"}
+                        className="h-8 w-10 rounded border bg-background p-0.5"
+                      />
+                      <input
+                        type="url"
+                        name="logoUrl"
+                        placeholder="Logo URL (optional)"
+                        defaultValue={team.logoUrl ?? ""}
+                        className="w-48 rounded-md border bg-background px-2 py-1 text-sm"
+                      />
+                      <Button type="submit" size="sm" variant="secondary">
+                        Save
+                      </Button>
+                    </form>
+                  )}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       <RosterSection title="Admins" memberships={admins} tournamentId={tournament.id} />

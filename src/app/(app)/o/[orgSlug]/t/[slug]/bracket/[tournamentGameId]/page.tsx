@@ -4,6 +4,7 @@ import { requireTournamentRole } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { generateBracket, recordBracketMatchWinner } from "@/actions/bracket"
 import { MATCH_LABELS } from "@/lib/bracket"
+import { TeamBadge } from "@/components/team-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -13,15 +14,7 @@ function TeamLabel({ team }: { team: Team | null }) {
   if (!team) {
     return <span className="text-muted-foreground">TBD</span>
   }
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        className="size-2.5 rounded-full"
-        style={{ backgroundColor: team.colorHex ?? "#999" }}
-      />
-      {team.name}
-    </span>
-  )
+  return <TeamBadge team={team} />
 }
 
 export default async function BracketPage({

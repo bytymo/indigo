@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db"
 import { canEditGameResult } from "@/lib/permissions"
 import { submitGameResult } from "@/actions/results"
 import { postGameComment } from "@/actions/comments"
+import { TeamBadge } from "@/components/team-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -84,12 +85,8 @@ export default async function GameSlotPage({
                     className="flex items-center justify-between gap-3 py-3 text-sm"
                   >
                     <div className="flex items-center gap-2">
-                      <span
-                        className="size-2.5 rounded-full"
-                        style={{ backgroundColor: a.team.colorHex ?? "#999" }}
-                      />
                       <span className="font-medium">{displayName(a.player.user)}</span>
-                      <span className="text-muted-foreground">{a.team.name}</span>
+                      <TeamBadge team={a.team} className="text-muted-foreground" />
                     </div>
 
                     {canEdit ? (

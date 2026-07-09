@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/db"
 import { requireTournamentRole } from "@/lib/auth"
+import { canAssignPlayer } from "@/lib/permissions"
 
 export async function assignCaptain(formData: FormData) {
   const tournamentId = formData.get("tournamentId") as string
@@ -48,6 +49,38 @@ export async function assignCaptain(formData: FormData) {
       where: { id: membershipId },
       data: { role: "CAPTAIN", teamId: team.id },
     })
+  })
+
+  revalidatePath(rosterPath)
+}
+
+export async function updateTeamBranding(formData: FormData) {
+  const teamId = formData.get("teamId") as string
+  if (!teamId) {
+    redirect("/organizations")
+  }
+
+  const team = await prisma.team.findUniqueOrThrow({ where: { id: teamId } })
+  const actor = await requireTournamentRole(team.tournamentId, ["ADMIN", "CAPTAIN"])
+
+  const tournament = await prisma.tournament.findUniqueOrThrow({
+    where: { id: team.tournamentId },
+    include: { organization: true },
+  })
+  const rosterPath = `/o/${tournament.organization.slug}/t/${tournament.slug}/roster`
+
+  if (!canAssignPlayer(actor, teamId)) {
+    redirect(
+      `${rosterPath}?error=${encodeURIComponent("You can only edit your own team's branding")}`
+    )
+  }
+
+  const colorHex = (formData.get("colorHex") as string | null)?.trim()
+  const logoUrl = (formData.get("logoUrl") as string | null)?.trim()
+
+  await prisma.team.update({
+    where: { id: teamId },
+    data: { colorHex: colorHex || null, logoUrl: logoUrl || null },
   })
 
   revalidatePath(rosterPath)
