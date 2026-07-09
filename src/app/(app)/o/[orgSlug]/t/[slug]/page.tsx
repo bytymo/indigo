@@ -1,17 +1,8 @@
 import { notFound } from "next/navigation"
 import { getTournamentByOrgAndSlug } from "@/lib/tournaments"
+import { PHASE_LABELS } from "@/lib/tournament-phase"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-
-const PHASE_LABELS: Record<string, string> = {
-  SETUP: "Setup",
-  SIGNUP_DRAFT: "Signup & Draft",
-  VOTING: "Game Voting",
-  ASSIGNMENTS: "Assignments",
-  LIVE: "Live",
-  COMPLETED: "Completed",
-  ARCHIVED: "Archived",
-}
 
 export default async function TournamentOverviewPage({
   params,

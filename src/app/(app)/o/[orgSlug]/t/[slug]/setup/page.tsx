@@ -6,6 +6,7 @@ import { toDateInputValue } from "@/lib/dates"
 import { TournamentGeneralForm } from "@/components/tournament-general-form"
 import { TournamentGamesTab } from "@/components/tournament-games-tab"
 import { TournamentScoringForm } from "@/components/tournament-scoring-form"
+import { TournamentPhaseTab } from "@/components/tournament-phase-tab"
 import type { ScoringConfig } from "@/lib/scoring"
 import {
   Tabs,
@@ -13,7 +14,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs"
-import { Card, CardContent } from "@/components/ui/card"
 
 export default async function TournamentSetupPage({
   params,
@@ -93,11 +93,10 @@ export default async function TournamentSetupPage({
         </TabsContent>
 
         <TabsContent value="phase">
-          <Card>
-            <CardContent className="py-12 text-center text-muted-foreground">
-              Coming soon.
-            </CardContent>
-          </Card>
+          <TournamentPhaseTab
+            tournamentId={tournament.id}
+            currentPhase={tournament.phase}
+          />
         </TabsContent>
       </Tabs>
     </div>
