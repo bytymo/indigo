@@ -4,6 +4,7 @@ import { requireTournamentRole } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { toDateInputValue } from "@/lib/dates"
 import { TournamentGeneralForm } from "@/components/tournament-general-form"
+import { TournamentGamesTab } from "@/components/tournament-games-tab"
 import {
   Tabs,
   TabsContent,
@@ -74,11 +75,7 @@ export default async function TournamentSetupPage({
         </TabsContent>
 
         <TabsContent value="games">
-          <Card>
-            <CardContent className="py-12 text-center text-muted-foreground">
-              Coming soon.
-            </CardContent>
-          </Card>
+          <TournamentGamesTab tournamentId={tournament.id} />
         </TabsContent>
 
         <TabsContent value="scoring">
