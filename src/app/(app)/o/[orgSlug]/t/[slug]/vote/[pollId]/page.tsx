@@ -2,15 +2,20 @@ import { notFound } from "next/navigation"
 import { getTournamentByOrgAndSlug } from "@/lib/tournaments"
 import { requireTournamentRole } from "@/lib/auth"
 import { prisma } from "@/lib/db"
+import { openPoll, closePoll } from "@/actions/polls"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
 export default async function PollDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ orgSlug: string; slug: string; pollId: string }>
+  searchParams: Promise<{ error?: string }>
 }) {
   const { orgSlug, slug, pollId } = await params
+  const { error } = await searchParams
 
   const result = await getTournamentByOrgAndSlug(orgSlug, slug)
   if (!result) {
@@ -18,7 +23,7 @@ export default async function PollDetailPage({
   }
   const { tournament } = result
 
-  await requireTournamentRole(tournament.id, ["ADMIN", "CAPTAIN", "PLAYER"])
+  const membership = await requireTournamentRole(tournament.id, ["ADMIN", "CAPTAIN", "PLAYER"])
 
   const poll = await prisma.poll.findUnique({
     where: { id: pollId },
@@ -29,8 +34,15 @@ export default async function PollDetailPage({
     notFound()
   }
 
+  const isAdmin = membership.role === "ADMIN"
+
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-12">
+      {error && (
+        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <CardTitle>{poll.name}</CardTitle>
@@ -46,6 +58,27 @@ export default async function PollDetailPage({
           <p className="text-sm text-muted-foreground">
             Voting and results are coming next.
           </p>
+
+          {isAdmin && (poll.resultStatus === "DRAFT" || poll.resultStatus === "OPEN") && (
+            <div className="pt-2">
+              {poll.resultStatus === "DRAFT" && (
+                <form action={openPoll}>
+                  <input type="hidden" name="pollId" value={poll.id} />
+                  <Button type="submit" size="sm">
+                    Open poll
+                  </Button>
+                </form>
+              )}
+              {poll.resultStatus === "OPEN" && (
+                <form action={closePoll}>
+                  <input type="hidden" name="pollId" value={poll.id} />
+                  <Button type="submit" size="sm" variant="secondary">
+                    Close poll
+                  </Button>
+                </form>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -69,3 +69,91 @@ export async function createPoll(formData: FormData) {
   revalidatePath(votePath)
   redirect(`${votePath}/${poll.id}`)
 }
+
+export async function openPoll(formData: FormData) {
+  const pollId = formData.get("pollId") as string
+  if (!pollId) {
+    redirect("/organizations")
+  }
+
+  const poll = await prisma.poll.findUniqueOrThrow({ where: { id: pollId } })
+  const actor = await requireTournamentRole(poll.tournamentId, ["ADMIN"])
+  const { votePath } = await tournamentVotePath(poll.tournamentId)
+  const pollPath = `${votePath}/${pollId}`
+
+  if (poll.resultStatus !== "DRAFT") {
+    redirect(`${pollPath}?error=${encodeURIComponent("Only draft polls can be opened")}`)
+  }
+
+  const activeMembers = await prisma.tournamentMembership.findMany({
+    where: { tournamentId: poll.tournamentId, status: "ACTIVE" },
+    select: { userId: true },
+  })
+
+  await prisma.$transaction([
+    prisma.poll.update({
+      where: { id: pollId },
+      data: { resultStatus: "OPEN" },
+    }),
+    prisma.auditLog.create({
+      data: {
+        tournamentId: poll.tournamentId,
+        actorMembershipId: actor.id,
+        action: "POLL_OPENED",
+        entityType: "Poll",
+        entityId: pollId,
+        before: { resultStatus: poll.resultStatus },
+        after: { resultStatus: "OPEN" },
+      },
+    }),
+    prisma.inboxItem.createMany({
+      data: activeMembers.map((m) => ({
+        recipientUserId: m.userId,
+        tournamentId: poll.tournamentId,
+        type: "POLL_OPENED",
+        payload: { pollId, pollName: poll.name },
+        link: pollPath,
+      })),
+    }),
+  ])
+
+  revalidatePath(votePath)
+  revalidatePath(pollPath)
+}
+
+export async function closePoll(formData: FormData) {
+  const pollId = formData.get("pollId") as string
+  if (!pollId) {
+    redirect("/organizations")
+  }
+
+  const poll = await prisma.poll.findUniqueOrThrow({ where: { id: pollId } })
+  const actor = await requireTournamentRole(poll.tournamentId, ["ADMIN"])
+  const { votePath } = await tournamentVotePath(poll.tournamentId)
+  const pollPath = `${votePath}/${pollId}`
+
+  if (poll.resultStatus !== "OPEN") {
+    redirect(`${pollPath}?error=${encodeURIComponent("Only open polls can be closed")}`)
+  }
+
+  await prisma.$transaction([
+    prisma.poll.update({
+      where: { id: pollId },
+      data: { resultStatus: "CLOSED" },
+    }),
+    prisma.auditLog.create({
+      data: {
+        tournamentId: poll.tournamentId,
+        actorMembershipId: actor.id,
+        action: "POLL_CLOSED",
+        entityType: "Poll",
+        entityId: pollId,
+        before: { resultStatus: poll.resultStatus },
+        after: { resultStatus: "CLOSED" },
+      },
+    }),
+  ])
+
+  revalidatePath(votePath)
+  revalidatePath(pollPath)
+}
