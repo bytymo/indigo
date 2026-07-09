@@ -57,14 +57,22 @@ export default async function OrganizationDashboardPage({
 
   return (
     <div className="mx-auto max-w-3xl space-y-8 px-4 py-12">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {organization.name}
-        </h1>
-        <p className="text-muted-foreground">
-          {organization.memberships.length} member
-          {organization.memberships.length === 1 ? "" : "s"}
-        </p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {organization.name}
+          </h1>
+          <p className="text-muted-foreground">
+            {organization.memberships.length} member
+            {organization.memberships.length === 1 ? "" : "s"}
+          </p>
+        </div>
+        <Link
+          href={`/o/${organization.slug}/hall-of-fame`}
+          className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+        >
+          Hall of Fame
+        </Link>
       </div>
 
       {error && (
