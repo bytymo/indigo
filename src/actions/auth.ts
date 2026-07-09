@@ -27,7 +27,7 @@ export async function signUpWithPassword(formData: FormData) {
   const name = formData.get("name") as string
 
   const supabase = await createClient()
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
@@ -38,6 +38,14 @@ export async function signUpWithPassword(formData: FormData) {
 
   if (error) {
     redirect(`/signup?error=${encodeURIComponent(error.message)}`)
+  }
+
+  // A session means confirmations are disabled (or this identity was
+  // already confirmed) — signUp() logged them in immediately, so there's
+  // no email to check. Only show that message when signUp() is actually
+  // waiting on a confirmation click.
+  if (data.session) {
+    redirect("/organizations")
   }
 
   redirect("/login?message=check-your-email")
