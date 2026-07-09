@@ -96,10 +96,18 @@ export default async function AssignmentsPage({
       ) : (
         [...slotsByGame.entries()].map(([tournamentGameId, gameSlots]) => (
           <Card key={tournamentGameId}>
-            <CardHeader>
+            <CardHeader className="flex-row items-center justify-between space-y-0">
               <CardTitle className="text-base">
                 {gameSlots[0].tournamentGame.game.title}
               </CardTitle>
+              {gameSlots[0].tournamentGame.format === "BRACKET_4" && (
+                <Link
+                  href={`/o/${orgSlug}/t/${slug}/bracket/${tournamentGameId}`}
+                  className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+                >
+                  View bracket
+                </Link>
+              )}
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <table className="w-full text-sm">
