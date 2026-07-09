@@ -77,3 +77,17 @@ export async function requireTournamentRole(
   }
   return membership
 }
+
+/// The global game library is shared across every organization, so editing
+/// it is gated on "admin of at least one tournament, anywhere" rather than
+/// a specific org/tournament role.
+export async function requireAnyTournamentAdmin() {
+  const user = await requireUser()
+  const membership = await prisma.tournamentMembership.findFirst({
+    where: { userId: user.id, role: "ADMIN", status: "ACTIVE" },
+  })
+  if (!membership) {
+    redirect("/organizations")
+  }
+  return user
+}

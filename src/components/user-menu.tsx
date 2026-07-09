@@ -39,6 +39,9 @@ export function UserMenu({
         <DropdownMenuItem asChild>
           <Link href="/inbox">Inbox</Link>
         </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/admin/games">Game library</Link>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild variant="destructive">
           <form action={signOut} className="w-full">
