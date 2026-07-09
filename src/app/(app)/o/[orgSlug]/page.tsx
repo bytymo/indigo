@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import { prisma } from "@/lib/db"
 import {
@@ -8,6 +9,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 
 export default async function OrganizationDashboardPage({
   params,
@@ -45,23 +47,31 @@ export default async function OrganizationDashboardPage({
       </div>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-medium">Tournaments</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-medium">Tournaments</h2>
+          <Button asChild size="sm">
+            <Link href={`/o/${organization.slug}/tournaments/new`}>
+              New tournament
+            </Link>
+          </Button>
+        </div>
         {organization.tournaments.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center text-muted-foreground">
-              No tournaments yet. Tournament setup is coming in the next
-              build stage.
+              No tournaments yet.
             </CardContent>
           </Card>
         ) : (
           <div className="grid gap-3">
             {organization.tournaments.map((t) => (
-              <Card key={t.id}>
-                <CardHeader>
-                  <CardTitle>{t.name}</CardTitle>
-                  <CardDescription>{t.phase}</CardDescription>
-                </CardHeader>
-              </Card>
+              <Link key={t.id} href={`/o/${organization.slug}/t/${t.slug}`}>
+                <Card className="transition-colors hover:bg-muted/50">
+                  <CardHeader>
+                    <CardTitle>{t.name}</CardTitle>
+                    <CardDescription>{t.phase}</CardDescription>
+                  </CardHeader>
+                </Card>
+              </Link>
             ))}
           </div>
         )}
