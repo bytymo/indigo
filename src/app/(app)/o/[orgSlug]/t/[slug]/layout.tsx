@@ -45,6 +45,9 @@ export default async function TournamentLayout({
             <Button asChild variant="ghost" size="sm">
               <Link href={`${basePath}/draft`}>Draft</Link>
             </Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`${basePath}/vote`}>Vote</Link>
+            </Button>
             {membership.role === "ADMIN" && (
               <Button asChild variant="ghost" size="sm">
                 <Link href={`${basePath}/setup`}>Setup</Link>
