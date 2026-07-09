@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { markInboxItemRead, markAllInboxItemsRead } from "@/actions/inbox"
+import { PushToggle } from "@/components/push-toggle"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 
@@ -29,13 +30,16 @@ export default async function InboxPage() {
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-12">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold tracking-tight">Inbox</h1>
-        {unreadCount > 0 && (
-          <form action={markAllInboxItemsRead}>
-            <Button type="submit" size="sm" variant="secondary">
-              Mark all as read
-            </Button>
-          </form>
-        )}
+        <div className="flex items-center gap-2">
+          <PushToggle />
+          {unreadCount > 0 && (
+            <form action={markAllInboxItemsRead}>
+              <Button type="submit" size="sm" variant="secondary">
+                Mark all as read
+              </Button>
+            </form>
+          )}
+        </div>
       </div>
 
       {items.length === 0 ? (

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/db"
 import { requireTournamentRole } from "@/lib/auth"
+import { sendPushToUser } from "@/lib/push"
 
 async function tournamentVotePath(tournamentId: string) {
   const tournament = await prisma.tournament.findUniqueOrThrow({
@@ -116,6 +117,16 @@ export async function openPoll(formData: FormData) {
       })),
     }),
   ])
+
+  await Promise.all(
+    activeMembers.map((m) =>
+      sendPushToUser(m.userId, {
+        title: "Voting is open",
+        body: poll.name,
+        url: pollPath,
+      })
+    )
+  )
 
   revalidatePath(votePath)
   revalidatePath(pollPath)
