@@ -4,9 +4,11 @@ import { requireTournamentRole } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 import { canEditGameResult } from "@/lib/permissions"
 import { submitGameResult } from "@/actions/results"
+import { postGameComment } from "@/actions/comments"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Textarea } from "@/components/ui/textarea"
 
 function displayName(user: { name: string | null; username: string | null }) {
   return user.name ?? user.username ?? "Unnamed"
@@ -37,6 +39,10 @@ export default async function GameSlotPage({
       tournamentDay: true,
       assignments: { include: { team: true, player: { include: { user: true } } } },
       results: true,
+      comments: {
+        include: { author: { include: { user: true } } },
+        orderBy: { createdAt: "asc" },
+      },
     },
   })
 
@@ -123,6 +129,39 @@ export default async function GameSlotPage({
               })}
             </ul>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Comments</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {slot.comments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No comments yet.</p>
+          ) : (
+            <ul className="space-y-3">
+              {slot.comments.map((c) => (
+                <li key={c.id} className="text-sm">
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-medium">{displayName(c.author.user)}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(c.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <p className="text-muted-foreground">{c.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <form action={postGameComment} className="space-y-2">
+            <input type="hidden" name="gameSlotId" value={slot.id} />
+            <Textarea name="body" placeholder="Add a comment…" required />
+            <Button type="submit" size="sm">
+              Post
+            </Button>
+          </form>
         </CardContent>
       </Card>
     </div>
